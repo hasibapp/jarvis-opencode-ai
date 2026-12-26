@@ -47,6 +47,7 @@ class OpenCodeRuntimeManager(
         .readTimeout(2, TimeUnit.SECONDS)
         .build()
 
+    val bootstrap = TermuxBootstrapManager(context)
     val runtimeDir: File = File(context.filesDir, "opencode-runtime").apply { mkdirs() }
     val workspaceDir: File = File(context.filesDir, "projects").apply { mkdirs() }
     val tmpDir: File = File(context.cacheDir, "opencode-tmp").apply { mkdirs() }
@@ -103,11 +104,19 @@ class OpenCodeRuntimeManager(
                     directory(workspaceDir)
                     redirectErrorStream(true)
                     environment().apply {
-                        put("HOME", runtimeDir.absolutePath)
-                        put("TMPDIR", tmpDir.absolutePath)
-                        val existingPath = this["PATH"].orEmpty()
-                        val extraPath = "${File(runtimeDir, "bin").absolutePath}:${File(runtimeDir, "usr/bin").absolutePath}"
-                        put("PATH", if (existingPath.isNotEmpty()) "$extraPath:$existingPath" else extraPath)
+                        if (bootstrap.isInstalled()) {
+                            put("PREFIX", bootstrap.usrDir.absolutePath)
+                            put("HOME", bootstrap.homeDir.absolutePath)
+                            put("TMPDIR", bootstrap.tmpDir.absolutePath)
+                            put("LD_LIBRARY_PATH", File(bootstrap.usrDir, "lib").absolutePath)
+                            put("PATH", "${File(bootstrap.usrDir, "bin").absolutePath}:${File(bootstrap.usrDir, "bin/applets").absolutePath}:${File(runtimeDir, "bin").absolutePath}:/system/bin")
+                        } else {
+                            put("HOME", runtimeDir.absolutePath)
+                            put("TMPDIR", tmpDir.absolutePath)
+                            val existingPath = this["PATH"].orEmpty()
+                            val extraPath = "${File(runtimeDir, "bin").absolutePath}:${File(runtimeDir, "usr/bin").absolutePath}"
+                            put("PATH", if (existingPath.isNotEmpty()) "$extraPath:$existingPath" else extraPath)
+                        }
                         put("OPENCODE_SERVER_PORT", port.toString())
                         put("OPENCODE_SERVER_HOSTNAME", host)
                     }
@@ -174,6 +183,12 @@ class OpenCodeRuntimeManager(
                 .build()
             healthClient.newCall(req).execute().use { it.isSuccessful }
         }.getOrDefault(false)
+    }
+
+    fun installLinuxEnv() {
+        scope.launch {
+            bootstrap.installBootstrap { line -> appendLog(line) }
+        }
     }
 
     fun appendLog(line: String) {

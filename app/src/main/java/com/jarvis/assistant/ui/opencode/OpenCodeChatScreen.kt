@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.jarvis.assistant.opencode.BootstrapState
 import com.jarvis.assistant.opencode.OpenCodeClient
 import com.jarvis.assistant.opencode.OpenCodeMessage
 import com.jarvis.assistant.opencode.OpenCodeRuntimeManager
@@ -58,6 +59,8 @@ fun OpenCodeChatScreen(
     val listState = rememberLazyListState()
 
     val runtimeStatus by runtimeManager.status.collectAsState()
+    val bootstrapState by runtimeManager.bootstrap.state.collectAsState()
+    val bootstrapProgress by runtimeManager.bootstrap.progress.collectAsState()
     val logs by runtimeManager.logs.collectAsState()
 
     var serverUrl by remember { mutableStateOf(runtimeManager.baseUrl) }
@@ -281,6 +284,29 @@ fun OpenCodeChatScreen(
                             .padding(vertical = 4.dp)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                val envLabel = when (bootstrapState) {
+                    BootstrapState.READY -> "linux env: ready"
+                    BootstrapState.DOWNLOADING -> "downloading ${(bootstrapProgress * 100).toInt()}%"
+                    BootstrapState.EXTRACTING -> "extracting..."
+                    BootstrapState.ERROR -> "[ retry linux env ]"
+                    BootstrapState.NOT_INSTALLED -> "[ download linux env ]"
+                }
+
+                Text(
+                    text = envLabel,
+                    style = JarvisTypography.statusMono,
+                    color = if (bootstrapState == BootstrapState.READY) palette.primary else palette.secondary,
+                    modifier = Modifier
+                        .clickable(
+                            enabled = bootstrapState == BootstrapState.NOT_INSTALLED || bootstrapState == BootstrapState.ERROR
+                        ) {
+                            runtimeManager.installLinuxEnv()
+                        }
+                        .padding(vertical = 4.dp)
+                )
 
                 if (logs.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
